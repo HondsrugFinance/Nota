@@ -576,9 +576,9 @@
   </div>
 
   <div class="folder-picker" id="folder-list">
-    <div class="folder-item selected" onclick="selectFolder(this, 'Accountant/Facturen')">
+    <div class="folder-item selected" onclick="selectFolder(this, 'Accountant/Facturen/inbox')">
       <span class="folder-icon">📁</span>
-      <span class="folder-name">Accountant / Facturen</span>
+      <span class="folder-name">Accountant / Facturen / inbox</span>
       <span class="folder-check">✓</span>
     </div>
     <div class="folder-item" onclick="selectFolder(this, 'Accountant/Bonnen')">
@@ -586,9 +586,9 @@
       <span class="folder-name">Accountant / Bonnen</span>
       <span class="folder-check">✓</span>
     </div>
-    <div class="folder-item" onclick="selectFolder(this, 'Accountant')">
+    <div class="folder-item" onclick="selectFolder(this, 'Accountant/Facturen')">
       <span class="folder-icon">📁</span>
-      <span class="folder-name">Accountant</span>
+      <span class="folder-name">Accountant / Facturen</span>
       <span class="folder-check">✓</span>
     </div>
   </div>
@@ -689,7 +689,7 @@
   let state = {
     accessToken: null,
     driveId: null,
-    folder: 'Accountant/Facturen',
+    folder: 'Accountant/Facturen/inbox',
     photoBlob: null,
     filename: null,
     stream: null,
