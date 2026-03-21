@@ -711,39 +711,142 @@
     setTimeout(() => t.classList.remove('show'), 3000);
   }
 
-  // ── AUTH ──
+  // ── AUTH (PKCE) ──
   const TENANT_ID = '27aea6a0-c96e-48ba-972b-8fa1e8cece7e';
   const CLIENT_ID = '7342f2ca-c22d-4d7f-8bea-90311c1c07ae';
   const REDIRECT_URI = window.location.origin + window.location.pathname;
   const SCOPES = 'Files.ReadWrite offline_access';
+  const TOKEN_URL = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`;
 
-  function loginWithMicrosoft() {
-    if (CLIENT_ID === 'YOUR_CLIENT_ID_HERE') {
-      toast('Configureer eerst een Client ID in de code');
-      return;
-    }
+  // PKCE helpers
+  function generateCodeVerifier() {
+    const array = new Uint8Array(32);
+    crypto.getRandomValues(array);
+    return btoa(String.fromCharCode(...array))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function generateCodeChallenge(verifier) {
+    const data = new TextEncoder().encode(verifier);
+    const hash = await crypto.subtle.digest('SHA-256', data);
+    return btoa(String.fromCharCode(...new Uint8Array(hash)))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function loginWithMicrosoft() {
+    const codeVerifier = generateCodeVerifier();
+    sessionStorage.setItem('pkce_verifier', codeVerifier);
+    const codeChallenge = await generateCodeChallenge(codeVerifier);
+
     const url = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/authorize`
       + `?client_id=${CLIENT_ID}`
-      + `&response_type=token`
+      + `&response_type=code`
       + `&redirect_uri=${encodeURIComponent(REDIRECT_URI)}`
       + `&scope=${encodeURIComponent(SCOPES)}`
-      + `&response_mode=fragment`;
+      + `&response_mode=query`
+      + `&code_challenge=${codeChallenge}`
+      + `&code_challenge_method=S256`;
     window.location.href = url;
   }
 
-  function checkTokenInUrl() {
-    const hash = window.location.hash;
-    if (hash.includes('access_token')) {
-      const params = new URLSearchParams(hash.substring(1));
-      state.accessToken = params.get('access_token');
-      localStorage.setItem('bon_token', state.accessToken);
-      window.location.hash = '';
-      const savedFolder = localStorage.getItem('bon_folder');
-      if (savedFolder) {
-        state.folder = savedFolder;
-        showScreen('screen-camera');
-      } else {
-        showScreen('screen-setup');
+  async function exchangeCodeForTokens(code) {
+    const codeVerifier = sessionStorage.getItem('pkce_verifier');
+    if (!codeVerifier) { toast('Login sessie verlopen, probeer opnieuw'); return false; }
+
+    const body = new URLSearchParams({
+      client_id: CLIENT_ID,
+      grant_type: 'authorization_code',
+      code: code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: codeVerifier,
+      scope: SCOPES,
+    });
+
+    try {
+      const res = await fetch(TOKEN_URL, { method: 'POST', body });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error_description || 'Token ophalen mislukt');
+      }
+      const data = await res.json();
+      saveTokens(data);
+      sessionStorage.removeItem('pkce_verifier');
+      return true;
+    } catch (e) {
+      toast('Inloggen mislukt: ' + e.message);
+      return false;
+    }
+  }
+
+  function saveTokens(data) {
+    state.accessToken = data.access_token;
+    localStorage.setItem('bon_token', data.access_token);
+    if (data.refresh_token) {
+      localStorage.setItem('bon_refresh_token', data.refresh_token);
+    }
+    if (data.expires_in) {
+      const expiresAt = Date.now() + (data.expires_in * 1000);
+      localStorage.setItem('bon_expires_at', expiresAt.toString());
+    }
+  }
+
+  async function refreshAccessToken() {
+    const refreshToken = localStorage.getItem('bon_refresh_token');
+    if (!refreshToken) return false;
+
+    const body = new URLSearchParams({
+      client_id: CLIENT_ID,
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      scope: SCOPES,
+    });
+
+    try {
+      const res = await fetch(TOKEN_URL, { method: 'POST', body });
+      if (!res.ok) return false;
+      const data = await res.json();
+      saveTokens(data);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isTokenExpired() {
+    const expiresAt = localStorage.getItem('bon_expires_at');
+    if (!expiresAt) return true;
+    return Date.now() > (parseInt(expiresAt) - 60000); // 1 min marge
+  }
+
+  async function ensureValidToken() {
+    if (!isTokenExpired()) return true;
+    const refreshed = await refreshAccessToken();
+    if (!refreshed) {
+      localStorage.removeItem('bon_token');
+      localStorage.removeItem('bon_refresh_token');
+      localStorage.removeItem('bon_expires_at');
+      toast('Sessie verlopen, log opnieuw in');
+      showScreen('screen-login');
+      return false;
+    }
+    return true;
+  }
+
+  async function checkTokenInUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    if (code) {
+      // Verwijder code uit URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+      const success = await exchangeCodeForTokens(code);
+      if (success) {
+        const savedFolder = localStorage.getItem('bon_folder');
+        if (savedFolder) {
+          state.folder = savedFolder;
+          showScreen('screen-camera');
+        } else {
+          showScreen('screen-setup');
+        }
       }
     }
   }
@@ -829,12 +932,16 @@
   }
 
   // ── UPLOAD ──
-  async function uploadPhoto() {
+  async function uploadPhoto(isRetry) {
     if (!state.accessToken) {
       toast('Niet ingelogd — gebruik Microsoft login');
       return;
     }
     showScreen('screen-uploading');
+
+    // Controleer token geldigheid voor upload
+    if (!(await ensureValidToken())) return;
+
     try {
       const path = state.folder.replace(/^\//, '');
       const uploadUrl = `https://graph.microsoft.com/v1.0/me/drive/root:/${path}/${state.filename}:/content`;
@@ -846,6 +953,16 @@
         },
         body: state.photoBlob
       });
+
+      // Bij 401: probeer token te refreshen en opnieuw uploaden
+      if (res.status === 401 && !isRetry) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) return uploadPhoto(true);
+        toast('Sessie verlopen, log opnieuw in');
+        showScreen('screen-login');
+        return;
+      }
+
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.error?.message || 'Upload mislukt');
@@ -872,14 +989,26 @@
   }
 
   // ── INIT ──
-  window.addEventListener('load', () => {
-    checkTokenInUrl();
+  window.addEventListener('load', async () => {
+    await checkTokenInUrl();
+
     const savedToken = localStorage.getItem('bon_token');
     const savedFolder = localStorage.getItem('bon_folder');
     if (savedToken) state.accessToken = savedToken;
     if (savedFolder) state.folder = savedFolder;
-    if (!document.getElementById('screen-login').classList.contains('hidden')) {
-      // still on login
+
+    // Als er een token is, probeer te refreshen als verlopen
+    if (savedToken && isTokenExpired()) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed && savedFolder) {
+        showScreen('screen-camera');
+        return;
+      }
+    }
+
+    // Auto-login als token nog geldig is
+    if (savedToken && !isTokenExpired() && savedFolder) {
+      showScreen('screen-camera');
     }
   });
 </script>
