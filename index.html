@@ -712,6 +712,7 @@
   }
 
   // ── AUTH ──
+  const TENANT_ID = '27aea6a0-c96e-48ba-972b-8fa1e8cece7e';
   const CLIENT_ID = '7342f2ca-c22d-4d7f-8bea-90311c1c07ae';
   const REDIRECT_URI = window.location.origin + window.location.pathname;
   const SCOPES = 'Files.ReadWrite offline_access';
@@ -721,7 +722,7 @@
       toast('Configureer eerst een Client ID in de code');
       return;
     }
-    const url = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize`
+    const url = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/authorize`
       + `?client_id=${CLIENT_ID}`
       + `&response_type=token`
       + `&redirect_uri=${encodeURIComponent(REDIRECT_URI)}`
