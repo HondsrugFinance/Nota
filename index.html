@@ -576,19 +576,19 @@
   </div>
 
   <div class="folder-picker" id="folder-list">
-    <div class="folder-item" onclick="selectFolder(this, '/Bonnen')">
+    <div class="folder-item selected" onclick="selectFolder(this, 'Accountant/Facturen')">
       <span class="folder-icon">📁</span>
-      <span class="folder-name">Bonnen</span>
+      <span class="folder-name">Accountant / Facturen</span>
       <span class="folder-check">✓</span>
     </div>
-    <div class="folder-item" onclick="selectFolder(this, '/Financieel/Bonnen')">
+    <div class="folder-item" onclick="selectFolder(this, 'Accountant/Bonnen')">
       <span class="folder-icon">📁</span>
-      <span class="folder-name">Financieel / Bonnen</span>
+      <span class="folder-name">Accountant / Bonnen</span>
       <span class="folder-check">✓</span>
     </div>
-    <div class="folder-item" onclick="selectFolder(this, '/Administratie/Bonnen')">
+    <div class="folder-item" onclick="selectFolder(this, 'Accountant')">
       <span class="folder-icon">📁</span>
-      <span class="folder-name">Administratie / Bonnen</span>
+      <span class="folder-name">Accountant</span>
       <span class="folder-check">✓</span>
     </div>
   </div>
@@ -688,7 +688,8 @@
   // ── STATE ──
   let state = {
     accessToken: null,
-    folder: '/Bonnen',
+    driveId: null,
+    folder: 'Accountant/Facturen',
     photoBlob: null,
     filename: null,
     stream: null,
@@ -715,7 +716,7 @@
   const TENANT_ID = '27aea6a0-c96e-48ba-972b-8fa1e8cece7e';
   const CLIENT_ID = '7342f2ca-c22d-4d7f-8bea-90311c1c07ae';
   const REDIRECT_URI = window.location.origin + window.location.pathname;
-  const SCOPES = 'Files.ReadWrite offline_access';
+  const SCOPES = 'Files.ReadWrite.All offline_access';
   const TOKEN_URL = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`;
 
   // PKCE helpers
@@ -825,11 +826,45 @@
       localStorage.removeItem('bon_token');
       localStorage.removeItem('bon_refresh_token');
       localStorage.removeItem('bon_expires_at');
+      localStorage.removeItem('bon_drive_id');
+      localStorage.removeItem('bon_drive_name');
+      state.driveId = null;
       toast('Sessie verlopen, log opnieuw in');
       showScreen('screen-login');
       return false;
     }
     return true;
+  }
+
+  // ── SHAREPOINT DRIVE DISCOVERY ──
+  async function discoverDrive() {
+    if (state.driveId) return true;
+    const saved = localStorage.getItem('bon_drive_id');
+    if (saved) { state.driveId = saved; return true; }
+
+    try {
+      const res = await fetch('https://graph.microsoft.com/v1.0/me/drives', {
+        headers: { 'Authorization': `Bearer ${state.accessToken}` }
+      });
+      if (!res.ok) throw new Error('Drives ophalen mislukt');
+      const data = await res.json();
+
+      // Zoek de SharePoint "Documenten" bibliotheek
+      const drive = data.value.find(d =>
+        d.driveType === 'documentLibrary' &&
+        (d.name === 'Documenten' || d.name === 'Documents')
+      ) || data.value.find(d => d.driveType === 'documentLibrary');
+
+      if (!drive) throw new Error('Geen SharePoint bibliotheek gevonden');
+
+      state.driveId = drive.id;
+      localStorage.setItem('bon_drive_id', drive.id);
+      localStorage.setItem('bon_drive_name', drive.name);
+      return true;
+    } catch (e) {
+      toast('Fout: ' + e.message);
+      return false;
+    }
   }
 
   async function checkTokenInUrl() {
@@ -840,6 +875,7 @@
       window.history.replaceState({}, document.title, window.location.pathname);
       const success = await exchangeCodeForTokens(code);
       if (success) {
+        await discoverDrive();
         const savedFolder = localStorage.getItem('bon_folder');
         if (savedFolder) {
           state.folder = savedFolder;
@@ -939,12 +975,13 @@
     }
     showScreen('screen-uploading');
 
-    // Controleer token geldigheid voor upload
+    // Controleer token geldigheid en drive
     if (!(await ensureValidToken())) return;
+    if (!(await discoverDrive())) { showScreen('screen-preview'); return; }
 
     try {
       const path = state.folder.replace(/^\//, '');
-      const uploadUrl = `https://graph.microsoft.com/v1.0/me/drive/root:/${path}/${state.filename}:/content`;
+      const uploadUrl = `https://graph.microsoft.com/v1.0/drives/${state.driveId}/root:/${path}/${state.filename}:/content`;
       const res = await fetch(uploadUrl, {
         method: 'PUT',
         headers: {
@@ -968,7 +1005,7 @@
         throw new Error(err.error?.message || 'Upload mislukt');
       }
       const data = await res.json();
-      document.getElementById('success-msg').textContent = `Je bon is opgeslagen in OneDrive.`;
+      document.getElementById('success-msg').textContent = `Je bon is opgeslagen in SharePoint.`;
       document.getElementById('success-path').textContent = `${state.folder}/${state.filename}`;
       showScreen('screen-success');
     } catch (e) {
@@ -994,8 +1031,10 @@
 
     const savedToken = localStorage.getItem('bon_token');
     const savedFolder = localStorage.getItem('bon_folder');
+    const savedDriveId = localStorage.getItem('bon_drive_id');
     if (savedToken) state.accessToken = savedToken;
     if (savedFolder) state.folder = savedFolder;
+    if (savedDriveId) state.driveId = savedDriveId;
 
     // Als er een token is, probeer te refreshen als verlopen
     if (savedToken && isTokenExpired()) {
