@@ -1,0 +1,13 @@
+<svg width="300" height="300" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+  <rect width="300" height="300" rx="68" fill="#2E5644"/>
+  <rect x="72" y="44" width="132" height="172" rx="10" fill="#FBF9ED"/>
+  <path d="M72 190 Q84 180 96 190 Q108 200 120 190 Q132 180 144 190 Q156 200 168 190 Q180 180 192 190 Q204 200 204 190 L204 216 L72 216 Z" fill="#FBF9ED"/>
+  <line x1="92" y1="82" x2="184" y2="82" stroke="#DDD9C4" stroke-width="7" stroke-linecap="round"/>
+  <line x1="92" y1="102" x2="184" y2="102" stroke="#DDD9C4" stroke-width="7" stroke-linecap="round"/>
+  <line x1="92" y1="122" x2="155" y2="122" stroke="#DDD9C4" stroke-width="7" stroke-linecap="round"/>
+  <line x1="92" y1="142" x2="184" y2="142" stroke="#DDD9C4" stroke-width="7" stroke-linecap="round"/>
+  <line x1="92" y1="162" x2="140" y2="162" stroke="#DDD9C4" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="218" cy="222" r="44" fill="#FBF9ED"/>
+  <circle cx="218" cy="222" r="36" fill="#2E5644" stroke="#FBF9ED" stroke-width="4"/>
+  <polyline points="202,222 213,234 236,210" fill="none" stroke="#DEF0E8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

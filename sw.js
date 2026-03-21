@@ -1,4 +1,4 @@
-const CACHE = 'bonscan-v7';
+const CACHE = 'bonscan-v8';
 const ASSETS = ['./index.html', './manifest.json'];
 
 self.addEventListener('install', e => {
