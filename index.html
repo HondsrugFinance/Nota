@@ -716,7 +716,7 @@
   const TENANT_ID = '27aea6a0-c96e-48ba-972b-8fa1e8cece7e';
   const CLIENT_ID = '7342f2ca-c22d-4d7f-8bea-90311c1c07ae';
   const REDIRECT_URI = window.location.origin + window.location.pathname;
-  const SCOPES = 'Files.ReadWrite.All offline_access';
+  const SCOPES = 'Files.ReadWrite.All Sites.Read.All offline_access';
   const TOKEN_URL = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`;
 
   // PKCE helpers
@@ -837,25 +837,52 @@
   }
 
   // ── SHAREPOINT DRIVE DISCOVERY ──
+  const SP_DOMAIN = 'hondsrugfinance.sharepoint.com';
+
   async function discoverDrive() {
     if (state.driveId) return true;
     const saved = localStorage.getItem('bon_drive_id');
     if (saved) { state.driveId = saved; return true; }
 
+    const headers = { 'Authorization': `Bearer ${state.accessToken}` };
+
     try {
-      const res = await fetch('https://graph.microsoft.com/v1.0/me/drives', {
-        headers: { 'Authorization': `Bearer ${state.accessToken}` }
-      });
-      if (!res.ok) throw new Error('Drives ophalen mislukt');
-      const data = await res.json();
+      // Stap 1: Zoek SharePoint sites
+      const searchRes = await fetch(
+        `https://graph.microsoft.com/v1.0/sites?search=Hondsrug`,
+        { headers }
+      );
+      if (!searchRes.ok) throw new Error('SharePoint sites zoeken mislukt');
+      const searchData = await searchRes.json();
 
-      // Zoek de SharePoint "Documenten" bibliotheek
-      const drive = data.value.find(d =>
-        d.driveType === 'documentLibrary' &&
-        (d.name === 'Documenten' || d.name === 'Documents')
-      ) || data.value.find(d => d.driveType === 'documentLibrary');
+      let site = searchData.value.find(s =>
+        s.webUrl && s.webUrl.includes(SP_DOMAIN)
+      );
 
-      if (!drive) throw new Error('Geen SharePoint bibliotheek gevonden');
+      // Fallback: probeer root site direct
+      if (!site) {
+        const rootRes = await fetch(
+          `https://graph.microsoft.com/v1.0/sites/${SP_DOMAIN}`,
+          { headers }
+        );
+        if (rootRes.ok) site = await rootRes.json();
+      }
+
+      if (!site) throw new Error('SharePoint site niet gevonden');
+
+      // Stap 2: Zoek de "Documenten" bibliotheek in deze site
+      const drivesRes = await fetch(
+        `https://graph.microsoft.com/v1.0/sites/${site.id}/drives`,
+        { headers }
+      );
+      if (!drivesRes.ok) throw new Error('Document bibliotheken ophalen mislukt');
+      const drivesData = await drivesRes.json();
+
+      const drive = drivesData.value.find(d =>
+        d.name === 'Documenten' || d.name === 'Documents'
+      ) || drivesData.value[0];
+
+      if (!drive) throw new Error('Geen document bibliotheek gevonden');
 
       state.driveId = drive.id;
       localStorage.setItem('bon_drive_id', drive.id);
