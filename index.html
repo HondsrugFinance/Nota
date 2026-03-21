@@ -736,7 +736,7 @@
 
   async function loginWithMicrosoft() {
     const codeVerifier = generateCodeVerifier();
-    sessionStorage.setItem('pkce_verifier', codeVerifier);
+    localStorage.setItem('pkce_verifier', codeVerifier);
     const codeChallenge = await generateCodeChallenge(codeVerifier);
 
     const url = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/authorize`
@@ -751,7 +751,7 @@
   }
 
   async function exchangeCodeForTokens(code) {
-    const codeVerifier = sessionStorage.getItem('pkce_verifier');
+    const codeVerifier = localStorage.getItem('pkce_verifier');
     if (!codeVerifier) { toast('Login sessie verlopen, probeer opnieuw'); return false; }
 
     const body = new URLSearchParams({
@@ -771,7 +771,7 @@
       }
       const data = await res.json();
       saveTokens(data);
-      sessionStorage.removeItem('pkce_verifier');
+      localStorage.removeItem('pkce_verifier');
       return true;
     } catch (e) {
       toast('Inloggen mislukt: ' + e.message);
