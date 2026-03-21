@@ -1,7 +1,7 @@
-# Nota — Projectbrief voor VS Code / Claude Code
+# Nota — Projectbrief
 
 ## Wat is Nota?
-Nota is een Progressive Web App (PWA) waarmee je met je telefoon een foto van een bon maakt, die vervolgens automatisch wordt geüpload naar een specifieke OneDrive-map. De app is bedoeld voor zakelijk gebruik binnen Hondsrug Finance.
+Nota is een Progressive Web App (PWA) waarmee je met je telefoon een foto van een bon/factuur maakt, die vervolgens automatisch wordt geüpload naar de SharePoint documentbibliotheek van Hondsrug Finance. De app is bedoeld voor zakelijk gebruik binnen Hondsrug Finance.
 
 **Tagline:** "Van bon naar boekhouding, in één klik."
 
@@ -9,8 +9,9 @@ Nota is een Progressive Web App (PWA) waarmee je met je telefoon een foto van ee
 
 ## Technische stack
 - **Pure HTML/CSS/JS** — geen framework, één enkel bestand (`index.html`)
-- **Microsoft Graph API** — voor de OneDrive upload
-- **Azure AD OAuth 2.0** — voor de Microsoft login (implicit flow / token in URL fragment)
+- **Microsoft Graph API** — voor de SharePoint upload (`/drives/{driveId}/root:/path:/content`)
+- **Azure AD OAuth 2.0 + PKCE** — Authorization Code flow met Proof Key for Code Exchange
+- **Token refresh** — automatische tokenvernieuwing via refresh tokens
 - **PWA** — service worker (`sw.js`) + manifest (`manifest.json`) voor installatie op homescreen
 
 ---
@@ -18,10 +19,15 @@ Nota is een Progressive Web App (PWA) waarmee je met je telefoon een foto van ee
 ## Bestandsstructuur
 ```
 /
-├── index.html        ← De volledige app (HTML + CSS + JS in één bestand)
-├── manifest.json     ← PWA manifest (naam, icoon, kleuren)
-├── sw.js             ← Service worker (caching voor offline gebruik)
-└── PROJECTBRIEF.md   ← Dit bestand
+├── index.html             ← De volledige app (HTML + CSS + JS in één bestand)
+├── manifest.json          ← PWA manifest (naam, icoon, kleuren)
+├── sw.js                  ← Service worker (network-first met offline fallback)
+├── icon.svg               ← Bronbestand app-icoon (vector)
+├── icon-192.png           ← App-icoon 192×192 (PWA manifest + Android)
+├── icon-512.png           ← App-icoon 512×512 (PWA manifest + splash)
+├── nota_app_icon.svg      ← Origineel icoon-ontwerp met voorbeelden
+├── PROJECTBRIEF.md        ← Dit bestand
+└── INSTALLATIEGIDS.md     ← Installatiehandleiding
 ```
 
 ---
@@ -30,20 +36,41 @@ Nota is een Progressive Web App (PWA) waarmee je met je telefoon een foto van ee
 - **GitHub repository:** `https://github.com/HondsrugFinance/Nota`
 - **Live URL:** `https://hondsrugfinance.github.io/Nota/`
 - **Gehost via:** GitHub Pages (branch: main, map: root)
+- **Lokale map:** `C:\Users\alex\Hondsrug Finance\Hondsrug Finance - Documenten\Accountant\Nota scanner`
 
 ---
 
 ## Azure / Microsoft configuratie
+
 | Gegeven | Waarde |
 |---|---|
 | App naam | Nota |
 | Client ID | `7342f2ca-c22d-4d7f-8bea-90311c1c07ae` |
 | Tenant ID | `27aea6a0-c96e-48ba-972b-8fa1e8cece7e` |
 | Tenant | Hondsrug Finance |
-| Redirect URI | `https://hondsrugfinance.github.io/Nota/` |
+| Redirect URI 1 | `https://hondsrugfinance.github.io/Nota/` |
+| Redirect URI 2 | `https://hondsrugfinance.github.io/Nota/index.html` |
 | Redirect URI type | Single-page application (SPA) |
-| API machtigingen | `Files.ReadWrite`, `User.Read` |
-| Login endpoint | `https://login.microsoftonline.com/27aea6a0-c96e-48ba-972b-8fa1e8cece7e/oauth2/v2.0/authorize` |
+| API machtigingen | `Files.ReadWrite.All`, `Sites.Read.All`, `User.Read`, `offline_access` |
+| Allow public client flows | Ja (nodig voor PKCE zonder client secret) |
+| Auth flow | Authorization Code + PKCE (niet implicit) |
+
+---
+
+## SharePoint configuratie
+
+| Gegeven | Waarde |
+|---|---|
+| SharePoint domein | `hondsrugfinance275.sharepoint.com` |
+| Site pad | `/sites/HondsrugFinance` |
+| Document bibliotheek | "Documenten" (synct als "Hondsrug Finance - Documenten") |
+| Upload map | `Accountant/Facturen` (standaard, instelbaar in de app) |
+| Lokaal sync pad | `C:\Users\alex\Hondsrug Finance\Hondsrug Finance - Documenten\` |
+
+De app ontdekt de SharePoint drive automatisch via:
+1. `GET /sites/hondsrugfinance275.sharepoint.com:/sites/HondsrugFinance` → site ID
+2. `GET /sites/{siteId}/drives` → zoekt "Documenten" bibliotheek → drive ID
+3. `PUT /drives/{driveId}/root:/Accountant/Facturen/{bestandsnaam}:/content` → upload
 
 ---
 
@@ -72,7 +99,7 @@ De app volgt het Hondsrug Finance design system met deze tokens:
 De app heeft 6 schermen die via CSS transitions wisselen (geen routing):
 
 1. **`#screen-login`** — Microsoft login knop + handmatige invoer (map-pad + token)
-2. **`#screen-setup`** — Kies OneDrive-map (3 opties + vrij tekstveld)
+2. **`#screen-setup`** — Kies SharePoint-map (3 presets + vrij tekstveld)
 3. **`#screen-camera`** — Live camerabeeld met sluiterknop en hoekmarkeringen
 4. **`#screen-preview`** — Foto bekijken met "Opnieuw" en "Opslaan in OneDrive"
 5. **`#screen-uploading`** — Laadspinner tijdens upload
@@ -82,13 +109,21 @@ De app heeft 6 schermen die via CSS transitions wisselen (geen routing):
 
 ## Hoe de app werkt (flow)
 ```
-Login met Microsoft
+Gebruiker opent app → klik "Inloggen met Microsoft"
     ↓
-Azure AD stuurt access_token terug in URL fragment
+PKCE: code_verifier + code_challenge worden gegenereerd
     ↓
-Token wordt opgeslagen in localStorage
+Redirect naar Azure AD login (response_type=code)
     ↓
-Gebruiker kiest OneDrive-map (eenmalig, ook opgeslagen in localStorage)
+Gebruiker logt in → Azure stuurt authorization code terug als query parameter
+    ↓
+App wisselt code + code_verifier in voor access_token + refresh_token
+    ↓
+Tokens worden opgeslagen in localStorage
+    ↓
+SharePoint drive wordt automatisch ontdekt (/sites/.../drives)
+    ↓
+Gebruiker kiest map (eenmalig, opgeslagen in localStorage)
     ↓
 Camera opent automatisch
     ↓
@@ -96,8 +131,13 @@ Gebruiker maakt foto → preview
     ↓
 Bevestigen → PUT request naar Microsoft Graph API
     ↓
-Foto staat in OneDrive onder: /[gekozen map]/bon_YYYYMMDD_HHMMSS.jpg
+Foto staat in SharePoint onder: Documenten/Accountant/Facturen/bon_YYYYMMDD_HHMMSS.jpg
 ```
+
+### Token refresh
+- Bij app-start: als token verlopen is, wordt automatisch een nieuw token opgehaald via de refresh token
+- Bij upload: als een 401 terugkomt, wordt het token ververst en de upload opnieuw geprobeerd
+- Als refresh ook faalt: gebruiker wordt teruggestuurd naar login
 
 ---
 
@@ -107,45 +147,41 @@ Foto's krijgen automatisch een naam op basis van datum en tijd:
 
 ---
 
-## Waar we gebleven zijn
-De app is volledig gebouwd en gehost. De volgende bug moet nog opgelost worden:
-
-### 🐛 Openstaand probleem: tenant-fout bij login
-**Foutmelding:**
-```
-AADSTS50194: Application is not configured as a multi-tenant application.
-Usage of the /common endpoint is not supported.
-Use a tenant-specific endpoint or configure the application to be multi-tenant.
-```
-
-**Oorzaak:** De login-URL gebruikte `/common/` als endpoint, maar de Azure app is geconfigureerd als "Alleen één tenant - Hondsrug Finance".
-
-**Oplossing (al doorgevoerd in lokale code, nog niet gepusht naar GitHub):**
-In `index.html` zijn twee regels aangepast:
-
-```javascript
-// Oud (fout):
-const url = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize`
-
-// Nieuw (correct):
-const TENANT_ID = '27aea6a0-c96e-48ba-972b-8fa1e8cece7e';
-const url = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/authorize`
-```
-
-**Actie:** Dit bijgewerkte `index.html` moet nog naar GitHub worden gepusht zodat de live app wordt bijgewerkt.
+## localStorage keys
+| Key | Inhoud |
+|---|---|
+| `bon_token` | Microsoft access token |
+| `bon_refresh_token` | Microsoft refresh token |
+| `bon_expires_at` | Token vervaldatum (Unix timestamp ms) |
+| `bon_folder` | Gekozen map (bijv. `Accountant/Facturen`) |
+| `bon_drive_id` | SharePoint drive ID (automatisch ontdekt) |
+| `bon_drive_name` | SharePoint drive naam (bijv. "Documenten") |
+| `pkce_verifier` | PKCE code verifier (tijdelijk, tijdens login) |
 
 ---
 
-## Volgende stappen
-1. ✅ Push de bijgewerkte `index.html` naar GitHub (tenant fix)
-2. ✅ Test de Microsoft login op de iPhone
-3. ✅ Test een eerste foto maken en uploaden naar OneDrive
-4. 🔲 Eventueel: de drie standaard mapopties in `#screen-setup` aanpassen naar de echte OneDrive-mappenstructuur van Hondsrug Finance
-5. 🔲 Eventueel: een eigen icoontje (`icon-192.png` en `icon-512.png`) toevoegen aan de repository voor een mooier homescreen-icoontje
+## Service worker strategie
+De service worker (`sw.js`) gebruikt een **network-first** strategie:
+- Altijd eerst de nieuwste versie ophalen van het netwerk
+- Bij netwerk-fout: fallback naar cached versie
+- Cache wordt automatisch bijgewerkt bij elke succesvolle fetch
+- Cache versie wordt handmatig gebumpt bij updates (bijv. `bonscan-v8`)
 
 ---
 
 ## Bekende beperkingen
-- **Token verloopt** na ~1 uur — gebruiker moet opnieuw inloggen. Token-verversing (refresh token) is nog niet geïmplementeerd.
-- **Alleen Safari op iPhone** — Chrome op iOS ondersteunt geen PWA-installatie op homescreen.
-- **Geen Android getest** — de app werkt theoretisch ook op Android via Chrome.
+- **Alleen Safari op iPhone** — Chrome op iOS ondersteunt geen PWA-installatie op homescreen
+- **Android niet getest** — werkt theoretisch via Chrome
+- **Eén tenant** — de app werkt alleen voor Hondsrug Finance accounts (single-tenant)
+- **Foto-kwaliteit** — JPEG op 92% kwaliteit, max resolutie afhankelijk van camera
+
+---
+
+## Mappresets in de app
+De folder picker (`#screen-setup`) biedt drie vooringestelde mappen:
+
+1. `Accountant/Facturen` (standaard geselecteerd)
+2. `Accountant/Bonnen`
+3. `Accountant`
+
+Plus een vrij tekstveld voor een eigen pad. Het pad is relatief aan de root van de "Documenten" bibliotheek in SharePoint.

@@ -1,113 +1,118 @@
-# BonScan — Installatiegids
+# Nota — Installatiegids
 
-## Wat je gaat doen
-1. De app-bestanden online zetten (GitHub Pages — gratis)
-2. Een Microsoft Azure app-registratie aanmaken (~10 min)
-3. De app op je telefoon zetten als PWA
-
----
-
-## Stap 1 — Bestanden online zetten via GitHub Pages
-
-1. Ga naar **github.com** en maak een gratis account (of log in)
-2. Klik op **"New repository"**
-   - Naam: `bonscan`
-   - Zet op **Public**
-   - Klik "Create repository"
-3. Upload de drie bestanden: `index.html`, `manifest.json`, `sw.js`
-   - Klik "uploading an existing file"
-   - Sleep de bestanden erin → "Commit changes"
-4. Ga naar **Settings → Pages**
-   - Source: `main` branch, map `/` (root)
-   - Klik "Save"
-5. Na ~1 minuut is je app live op:
-   `https://JOUWGEBRUIKERSNAAM.github.io/bonscan/`
+## Wat je nodig hebt
+- Een Microsoft 365 account van Hondsrug Finance
+- Een iPhone met Safari (of Android met Chrome)
+- Toegang tot Azure Portal (portal.azure.com) als admin
 
 ---
 
-## Stap 2 — Azure App Registratie (Microsoft login)
+## De app is al live
 
-1. Ga naar **portal.azure.com** en log in met je werk/school account
-2. Zoek bovenaan: **"App registrations"** → klik "New registration"
-3. Vul in:
-   - **Name**: BonScan
-   - **Supported account types**: "Accounts in any organizational directory and personal Microsoft accounts"
-   - **Redirect URI**: kies "Single-page application (SPA)"
-   - URL: `https://JOUWGEBRUIKERSNAAM.github.io/bonscan/`
-4. Klik **"Register"**
-5. Kopieer de **Application (client) ID** — die heb je zo nodig
+De app draait op GitHub Pages:
+**`https://hondsrugfinance.github.io/Nota/`**
 
-### Permissies instellen
-6. Ga naar **"API permissions"** (links in het menu)
-7. Klik "Add a permission" → "Microsoft Graph" → "Delegated permissions"
-8. Zoek en vink aan:
-   - `Files.ReadWrite`
-   - `offline_access`
-9. Klik "Add permissions"
-10. Klik **"Grant admin consent"** (als je admin bent) of vraag dit aan IT
+De broncode staat in:
+**`https://github.com/HondsrugFinance/Nota`**
 
 ---
 
-## Stap 3 — Client ID invullen in de app
+## Azure App Registratie
 
-1. Open `index.html` in VS Code
-2. Zoek deze regel (regel ~200):
-   ```
-   const CLIENT_ID = 'YOUR_CLIENT_ID_HERE';
-   ```
-3. Vervang `YOUR_CLIENT_ID_HERE` door jouw Application ID (uit stap 5 hierboven)
-4. Upload het bijgewerkte `index.html` opnieuw naar GitHub
+De app "Nota" is al geconfigureerd in Azure. Mocht je het opnieuw moeten instellen:
+
+### Redirect URIs (type: Single-page application)
+- `https://hondsrugfinance.github.io/Nota/`
+- `https://hondsrugfinance.github.io/Nota/index.html`
+
+### API machtigingen (gedelegeerd, met admin consent)
+| Machtiging | Doel |
+|---|---|
+| `Files.ReadWrite.All` | Bestanden uploaden naar SharePoint |
+| `Sites.Read.All` | SharePoint site en drive ontdekken |
+| `User.Read` | Gebruikersprofiel lezen (standaard) |
+| `offline_access` | Refresh tokens voor langere sessies |
+
+### Overige instellingen
+- **Allow public client flows:** Ja (Authentication > Advanced settings)
+- **Supported account types:** Single tenant (alleen Hondsrug Finance)
 
 ---
 
-## Stap 4 — App op je telefoon zetten
+## App op je telefoon zetten
 
 ### iPhone (Safari)
-1. Open Safari en ga naar `https://JOUWGEBRUIKERSNAAM.github.io/bonscan/`
+1. Open Safari en ga naar `https://hondsrugfinance.github.io/Nota/`
 2. Tik op het **Deel-icoontje** (vierkantje met pijltje omhoog)
 3. Scroll naar beneden → **"Zet op beginscherm"**
-4. Naam: "BonScan" → "Voeg toe"
-5. Het icoontje verschijnt op je homescreen ✓
+4. Naam: "Nota" → "Voeg toe"
+5. Het groene bon-icoontje verschijnt op je homescreen
 
 ### Android (Chrome)
 1. Open Chrome en ga naar de URL
 2. Tik op de **drie puntjes** (rechtsboven)
 3. Tik **"Toevoegen aan startscherm"**
-4. Bevestig → icoontje verschijnt ✓
+4. Bevestig → icoontje verschijnt
 
 ---
 
-## Stap 5 — Eerste keer gebruiken
+## Eerste keer gebruiken
 
-1. Open BonScan via je homescreen
+1. Open Nota via je homescreen
 2. Tik **"Inloggen met Microsoft"**
-3. Log in met je werk/school account
-4. Kies de OneDrive-map waar bonnen naartoe moeten
+3. Log in met je Hondsrug Finance account (alex@hondsrugfinance.nl)
+4. Kies de map waar bonnen/facturen naartoe moeten (standaard: `Accountant/Facturen`)
 5. Klaar — maak je eerste foto!
 
 ---
 
-## Bestandsnamen
-Foto's krijgen automatisch een naam op basis van datum en tijd:
-`bon_20241215_143022.jpg` = 15 december 2024, 14:30:22
+## Code aanpassen
+
+De hele app zit in één bestand: `index.html`. Om wijzigingen door te voeren:
+
+1. Open de map in VS Code: `C:\Users\alex\Hondsrug Finance\Hondsrug Finance - Documenten\Accountant\Nota scanner`
+2. Bewerk `index.html` (CSS: regel 14-531, HTML: 533-686, JavaScript: 687-einde)
+3. Commit en push naar GitHub:
+   ```
+   git add index.html
+   git commit -m "beschrijving van wijziging"
+   git push
+   ```
+4. GitHub Pages update automatisch (~1 minuut)
+5. Op je telefoon: sluit de app en open opnieuw (network-first service worker haalt nieuwste versie op)
+
+### Service worker bijwerken
+Als je `sw.js` aanpast, bump de cache versie (bijv. `bonscan-v8` → `bonscan-v9`) zodat de oude cache wordt gewist.
 
 ---
 
-## Problemen?
+## Problemen oplossen
+
+**Login werkt niet**
+→ Controleer of de redirect URI in Azure Portal overeenkomt met de URL in de browser.
+→ Er zijn twee URIs nodig: eentje met `/Nota/` en eentje met `/Nota/index.html`.
+
+**"SharePoint site niet bereikbaar"**
+→ Controleer of `Sites.Read.All` machtiging is toegevoegd en admin consent is verleend.
+
+**"Sessie verlopen, log opnieuw in"**
+→ De refresh token is verlopen (na langere inactiviteit). Log opnieuw in.
 
 **Camera doet het niet**
-→ Controleer of Safari/Chrome toestemming heeft voor de camera
-(Instellingen → Privacy → Camera → zoek de browser)
+→ Controleer of Safari/Chrome toestemming heeft voor de camera.
+→ Instellingen > Privacy > Camera > zoek de browser.
 
-**Upload mislukt**
-→ Je token is verlopen — tik op de instellingen-knop en log opnieuw in
+**Foto upload mislukt**
+→ Check internetverbinding. De app probeert automatisch het token te vernieuwen bij een 401-fout.
 
-**App verschijnt niet offline**
-→ Open de app eerst één keer met internet, daarna werkt hij ook offline (voor de UI — uploaden vereist altijd internet)
+**App toont oude versie**
+→ Verwijder de app van homescreen, wis Safari websitedata, en voeg opnieuw toe.
 
 ---
 
 ## Beveiliging
-- Je Microsoft token wordt alleen lokaal opgeslagen op jouw telefoon
-- Er gaat niets via een tussenpersoon — de app praat rechtstreeks met Microsoft Graph
-- Foto's worden nooit ergens anders heen gestuurd
+- Microsoft tokens worden alleen lokaal opgeslagen op het apparaat (localStorage)
+- Geen server-side tussenlaag — de app communiceert rechtstreeks met Microsoft Graph API
+- PKCE beschermt de auth flow tegen code interception
+- Foto's worden alleen naar de eigen SharePoint omgeving gestuurd
+- De app is single-tenant: alleen Hondsrug Finance accounts kunnen inloggen
