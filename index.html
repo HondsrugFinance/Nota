@@ -837,15 +837,9 @@
   }
 
   // ── SHAREPOINT DRIVE DISCOVERY ──
-  const SP_DOMAIN = 'hondsrugfinance.sharepoint.com';
-
-  async function graphGet(url) {
-    const res = await fetch(url, {
-      headers: { 'Authorization': `Bearer ${state.accessToken}` }
-    });
-    if (!res.ok) return null;
-    return res.json();
-  }
+  // ── SHAREPOINT DRIVE DISCOVERY ──
+  const SP_HOST = 'hondsrugfinance275.sharepoint.com';
+  const SP_SITE_PATH = '/sites/HondsrugFinance';
 
   async function discoverDrive() {
     if (state.driveId) return true;
@@ -853,53 +847,28 @@
     if (saved) { state.driveId = saved; return true; }
 
     try {
-      let site = null;
-
-      // Poging 1: Zoek via sites search
-      const search = await graphGet(
-        `https://graph.microsoft.com/v1.0/sites?search=Hondsrug`
+      // Haal de SharePoint site op
+      const siteRes = await fetch(
+        `https://graph.microsoft.com/v1.0/sites/${SP_HOST}:${SP_SITE_PATH}`,
+        { headers: { 'Authorization': `Bearer ${state.accessToken}` } }
       );
-      if (search?.value?.length) {
-        site = search.value[0];
-      }
+      if (!siteRes.ok) throw new Error('SharePoint site niet bereikbaar');
+      const site = await siteRes.json();
 
-      // Poging 2: Root site direct
-      if (!site) {
-        site = await graphGet(
-          `https://graph.microsoft.com/v1.0/sites/${SP_DOMAIN}`
-        );
-      }
-
-      // Poging 3: Veelvoorkomende subsites
-      const subsites = ['HondsrugFinance', 'Hondsrug-Finance', 'hondsrugfinance'];
-      for (const name of subsites) {
-        if (site) break;
-        site = await graphGet(
-          `https://graph.microsoft.com/v1.0/sites/${SP_DOMAIN}:/sites/${name}`
-        );
-      }
-
-      // Poging 4: Probeer via /me/followedSites
-      if (!site) {
-        const followed = await graphGet(
-          'https://graph.microsoft.com/v1.0/me/followedSites'
-        );
-        if (followed?.value?.length) {
-          site = followed.value[0];
-        }
-      }
-
-      if (!site) throw new Error('SharePoint site niet gevonden');
-
-      // Zoek de "Documenten" bibliotheek
-      const drives = await graphGet(
-        `https://graph.microsoft.com/v1.0/sites/${site.id}/drives`
+      // Haal de drives (documentbibliotheken) op
+      const drivesRes = await fetch(
+        `https://graph.microsoft.com/v1.0/sites/${site.id}/drives`,
+        { headers: { 'Authorization': `Bearer ${state.accessToken}` } }
       );
-      if (!drives?.value?.length) throw new Error('Geen bibliotheken gevonden');
+      if (!drivesRes.ok) throw new Error('Bibliotheken ophalen mislukt');
+      const drives = await drivesRes.json();
 
+      // "Gedeelde documenten" = de standaard bibliotheek (intern "Documents" of "Documenten")
       const drive = drives.value.find(d =>
         d.name === 'Documenten' || d.name === 'Documents'
       ) || drives.value[0];
+
+      if (!drive) throw new Error('Geen bibliotheek gevonden');
 
       state.driveId = drive.id;
       localStorage.setItem('bon_drive_id', drive.id);
