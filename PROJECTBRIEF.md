@@ -9,6 +9,7 @@ Nota is een Progressive Web App (PWA) waarmee je met je telefoon een foto van ee
 
 ## Technische stack
 - **Pure HTML/CSS/JS** — geen framework, één enkel bestand (`index.html`)
+- **jsPDF** (via CDN) — samenvoegen van meerdere scans tot één PDF
 - **Microsoft Graph API** — voor de SharePoint upload (`/drives/{driveId}/root:/path:/content`)
 - **Azure AD OAuth 2.0 + PKCE** — Authorization Code flow met Proof Key for Code Exchange
 - **Token refresh** — automatische tokenvernieuwing via refresh tokens
@@ -100,8 +101,8 @@ De app heeft 6 schermen die via CSS transitions wisselen (geen routing):
 
 1. **`#screen-login`** — Microsoft login knop + handmatige invoer (map-pad + token)
 2. **`#screen-setup`** — Kies SharePoint-map (3 presets + vrij tekstveld)
-3. **`#screen-camera`** — Live camerabeeld met sluiterknop en hoekmarkeringen
-4. **`#screen-preview`** — Foto bekijken met "Opnieuw" en "Opslaan in OneDrive"
+3. **`#screen-camera`** — Live camerabeeld met sluiterknop, bijsnijkader en paginateller in de badge
+4. **`#screen-preview`** — Bijgesneden foto bekijken met thumbnail-strip en knoppen "Opnieuw", "+ Pagina" en "Opslaan"
 5. **`#screen-uploading`** — Laadspinner tijdens upload
 6. **`#screen-success`** — Bevestiging met bestandsnaam en pad
 
@@ -125,14 +126,30 @@ SharePoint drive wordt automatisch ontdekt (/sites/.../drives)
     ↓
 Gebruiker kiest map (eenmalig, opgeslagen in localStorage)
     ↓
-Camera opent automatisch
+Camera opent automatisch (met bijsnijkader)
     ↓
-Gebruiker maakt foto → preview
+Gebruiker maakt foto → foto wordt bijgesneden op het kader → preview
     ↓
-Bevestigen → PUT request naar Microsoft Graph API
+Optioneel: "+ Pagina" → volgende pagina scannen (max 10 pagina's)
     ↓
-Foto staat in SharePoint onder: Documenten/Accountant/Facturen/bon_YYYYMMDD_HHMMSS.jpg
+"Opslaan" → 1 pagina: JPEG | meerdere pagina's: samengevoegd tot PDF (jsPDF)
+    ↓
+PUT request naar Microsoft Graph API
+    ↓
+Scan staat in SharePoint onder: Documenten/Accountant/Facturen/bon_YYYYMMDD_HHMMSS.jpg (of .pdf)
 ```
+
+### Bijsnijkader
+Op het camerascherm staat een vast rechthoekig kader (marges: 5% links/rechts, 12% boven/onder) met hoekmarkeringen en een donkere halftransparante overlay (~40%) buiten het kader. Bij het maken van de foto worden de schermcoördinaten van het kader teruggerekend naar videopixels (rekening houdend met `object-fit: cover`) en wordt de foto via de Canvas API exact op het kader bijgesneden. De preview toont altijd de bijgesneden versie.
+
+### Meerdere pagina's & PDF
+- Na elke foto kan de gebruiker kiezen: **Opnieuw** (huidige pagina vervangen), **+ Pagina** (volgende pagina scannen) of **Opslaan**
+- Alle pagina's staan als thumbnails op het preview-scherm; aantikken toont die pagina, via de ✕ knop kan een pagina worden verwijderd
+- De actieve pagina krijgt een groene rand (`--primary`)
+- Maximum 10 pagina's per scan
+- Bij "Opslaan" met meerdere pagina's worden alle scans via **jsPDF** samengevoegd tot één PDF (A4-breedte, hoogte naar verhouding) en als `application/pdf` geüpload
+- Bij één pagina blijft het een JPEG
+- Na een succesvolle upload wordt de pagina-lijst geleegd
 
 ### Token refresh
 - Bij app-start: als token verlopen is, wordt automatisch een nieuw token opgehaald via de refresh token
@@ -142,8 +159,9 @@ Foto staat in SharePoint onder: Documenten/Accountant/Facturen/bon_YYYYMMDD_HHMM
 ---
 
 ## Bestandsnaamgeving
-Foto's krijgen automatisch een naam op basis van datum en tijd:
-`bon_20241215_143022.jpg` = 15 december 2024 om 14:30:22
+Scans krijgen automatisch een naam op basis van datum en tijd (van de eerste pagina):
+- Eén pagina: `bon_20241215_143022.jpg` = 15 december 2024 om 14:30:22
+- Meerdere pagina's: `bon_20241215_143022.pdf` (alle pagina's in één PDF)
 
 ---
 
@@ -165,7 +183,7 @@ De service worker (`sw.js`) gebruikt een **network-first** strategie:
 - Altijd eerst de nieuwste versie ophalen van het netwerk
 - Bij netwerk-fout: fallback naar cached versie
 - Cache wordt automatisch bijgewerkt bij elke succesvolle fetch
-- Cache versie wordt handmatig gebumpt bij updates (bijv. `bonscan-v8`)
+- Cache versie wordt handmatig gebumpt bij updates (huidig: `bonscan-v9`)
 
 ---
 
@@ -174,6 +192,7 @@ De service worker (`sw.js`) gebruikt een **network-first** strategie:
 - **Android niet getest** — werkt theoretisch via Chrome
 - **Eén tenant** — de app werkt alleen voor Hondsrug Finance accounts (single-tenant)
 - **Foto-kwaliteit** — JPEG op 92% kwaliteit, max resolutie afhankelijk van camera
+- **PDF vereist internet bij eerste gebruik** — jsPDF wordt via CDN geladen (daarna gecachet door de service worker)
 
 ---
 
