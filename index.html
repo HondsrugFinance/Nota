@@ -1190,15 +1190,23 @@
     if (!(await discoverDrive())) { showScreen('screen-preview'); return; }
 
     try {
+      if (state.pages.length === 0) { showScreen('screen-camera'); return; }
+
+      // Eén pagina blijft JPEG, meerdere pagina's worden één PDF
+      const isPdf = state.pages.length > 1;
+      state.filename = currentFilename();
+      const contentType = isPdf ? 'application/pdf' : 'image/jpeg';
+      const body = isPdf ? await generatePDF() : state.pages[0].blob;
+
       const path = state.folder.replace(/^\//, '');
       const uploadUrl = `https://graph.microsoft.com/v1.0/drives/${state.driveId}/root:/${path}/${state.filename}:/content`;
       const res = await fetch(uploadUrl, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${state.accessToken}`,
-          'Content-Type': 'image/jpeg',
+          'Content-Type': contentType,
         },
-        body: state.pages[0].blob
+        body
       });
 
       // Bij 401: probeer token te refreshen en opnieuw uploaden
@@ -1215,8 +1223,14 @@
         throw new Error(err.error?.message || 'Upload mislukt');
       }
       const data = await res.json();
-      document.getElementById('success-msg').textContent = `Je bon is opgeslagen in SharePoint.`;
+      const pageCount = state.pages.length;
+      document.getElementById('success-msg').textContent = pageCount > 1
+        ? `Je bon van ${pageCount} pagina's is als PDF opgeslagen in SharePoint.`
+        : `Je bon is opgeslagen in SharePoint.`;
       document.getElementById('success-path').textContent = `${state.folder}/${state.filename}`;
+      state.pages = [];
+      state.currentPageIndex = 0;
+      state.datestamp = null;
       showScreen('screen-success');
     } catch (e) {
       showScreen('screen-preview');
