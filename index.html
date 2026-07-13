@@ -740,6 +740,7 @@
 
 <div id="toast"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
   // ── STATE ──
   let state = {
@@ -1147,6 +1148,33 @@
     state.datestamp = null;
     state.filename = null;
     showScreen('screen-camera');
+  }
+
+  // ── PDF GENERATIE ──
+  // Voegt alle pagina's samen tot één PDF (A4-breedte, hoogte naar verhouding)
+  async function generatePDF() {
+    if (!window.jspdf) throw new Error('PDF-bibliotheek niet geladen (offline?)');
+    const { jsPDF } = window.jspdf;
+    let doc = null;
+
+    for (const page of state.pages) {
+      const img = new Image();
+      img.src = page.dataUrl;
+      await new Promise(r => { img.onload = r; });
+
+      const pdfWidth = 210;  // A4 breedte in mm
+      const pdfHeight = (img.height / img.width) * pdfWidth;
+      const orientation = pdfHeight > pdfWidth ? 'portrait' : 'landscape';
+
+      if (!doc) {
+        doc = new jsPDF({ orientation, unit: 'mm', format: [pdfWidth, pdfHeight] });
+      } else {
+        doc.addPage([pdfWidth, pdfHeight], orientation);
+      }
+      doc.addImage(page.dataUrl, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+    }
+
+    return doc.output('blob');
   }
 
   // ── UPLOAD ──
