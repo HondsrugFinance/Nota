@@ -652,7 +652,7 @@
 <div class="screen hidden" id="screen-preview">
   <img id="preview-img" />
   <div class="preview-top">
-    <div class="btn-icon" onclick="showScreen('screen-camera')">
+    <div class="btn-icon" onclick="discardScan()">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round">
         <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
       </svg>
@@ -661,7 +661,7 @@
   <div class="preview-overlay">
     <div class="preview-filename" id="preview-filename"></div>
     <div class="preview-actions">
-      <button class="btn-retake" onclick="showScreen('screen-camera')">Opnieuw</button>
+      <button class="btn-retake" onclick="retakePage()">Opnieuw</button>
       <button class="btn-upload" onclick="uploadPhoto()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FBF9ED" stroke-width="2.5" stroke-linecap="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -701,11 +701,15 @@
     accessToken: null,
     driveId: null,
     folder: 'Accountant/Facturen/inbox',
-    photoBlob: null,
+    pages: [],            // array van { blob, dataUrl } objecten, één per pagina
+    currentPageIndex: 0,  // welke pagina wordt gepreviewd
+    datestamp: null,      // vastgelegd bij de eerste pagina van een scan
     filename: null,
     stream: null,
     facingMode: 'environment',
   };
+
+  const MAX_PAGES = 10;
 
   // ── SCREEN MANAGEMENT ──
   function showScreen(id) {
@@ -1001,17 +1005,53 @@
       0, 0, canvas.width, canvas.height
     );
 
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    canvas.toBlob(blob => {
+      if (state.pages.length === 0) state.datestamp = makeDatestamp();
+      state.pages.push({ blob, dataUrl });
+      state.currentPageIndex = state.pages.length - 1;
+      showPreview();
+    }, 'image/jpeg', 0.92);
+  }
+
+  function makeDatestamp() {
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
-    state.filename = `bon_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
+    return `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  }
 
-    canvas.toBlob(blob => {
-      state.photoBlob = blob;
-      const url = URL.createObjectURL(blob);
-      document.getElementById('preview-img').src = url;
-      document.getElementById('preview-filename').textContent = state.filename;
-      showScreen('screen-preview');
-    }, 'image/jpeg', 0.92);
+  function currentFilename() {
+    const ext = state.pages.length > 1 ? 'pdf' : 'jpg';
+    return `bon_${state.datestamp}.${ext}`;
+  }
+
+  // ── PREVIEW ──
+  function showPreview() {
+    if (state.pages.length === 0) { showScreen('screen-camera'); return; }
+    if (state.currentPageIndex >= state.pages.length) state.currentPageIndex = state.pages.length - 1;
+
+    const page = state.pages[state.currentPageIndex];
+    document.getElementById('preview-img').src = page.dataUrl;
+    state.filename = currentFilename();
+    document.getElementById('preview-filename').textContent =
+      state.pages.length > 1
+        ? `PAGINA ${state.currentPageIndex + 1}/${state.pages.length} — ${state.filename}`
+        : state.filename;
+    showScreen('screen-preview');
+  }
+
+  // "Opnieuw": vervang de huidige pagina — verwijder hem en ga terug naar de camera
+  function retakePage() {
+    state.pages.splice(state.currentPageIndex, 1);
+    showScreen('screen-camera');
+  }
+
+  // Kruisje rechtsboven: hele scan weggooien
+  function discardScan() {
+    state.pages = [];
+    state.datestamp = null;
+    state.filename = null;
+    showScreen('screen-camera');
   }
 
   // ── UPLOAD ──
@@ -1035,7 +1075,7 @@
           'Authorization': `Bearer ${state.accessToken}`,
           'Content-Type': 'image/jpeg',
         },
-        body: state.photoBlob
+        body: state.pages[0].blob
       });
 
       // Bij 401: probeer token te refreshen en opnieuw uploaden
@@ -1062,7 +1102,9 @@
   }
 
   function newPhoto() {
-    state.photoBlob = null;
+    state.pages = [];
+    state.currentPageIndex = 0;
+    state.datestamp = null;
     state.filename = null;
     showScreen('screen-camera');
   }
