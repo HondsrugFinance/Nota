@@ -402,6 +402,48 @@
       justify-content: flex-end;
     }
 
+    /* Thumbnail strip: alle gescande pagina's, horizontaal scrollbaar */
+    .thumb-strip {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 8px 4px;
+      margin-bottom: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .thumb {
+      position: relative;
+      flex: 0 0 auto;
+      width: 52px; height: 70px;
+      border-radius: 8px;
+      border: 2px solid rgba(255,255,255,0.25);
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .thumb.active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(46,86,68,0.45);
+    }
+    .thumb img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      border-radius: 5px;
+      display: block;
+    }
+    .thumb-del {
+      position: absolute;
+      top: -7px; right: -7px;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: var(--destructive);
+      color: #fff;
+      border: none;
+      font-size: 10px;
+      line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+
     .preview-filename {
       font-family: 'DM Mono', monospace;
       font-size: 10px;
@@ -660,6 +702,7 @@
     </div>
   </div>
   <div class="preview-overlay">
+    <div class="thumb-strip" id="thumb-strip"></div>
     <div class="preview-filename" id="preview-filename"></div>
     <div class="preview-actions">
       <button class="btn-retake" onclick="retakePage()">Opnieuw</button>
@@ -1049,7 +1092,38 @@
       state.pages.length > 1 ? `Opslaan (${state.pages.length} pag.)` : 'Opslaan';
     document.getElementById('btn-add-page').disabled = state.pages.length >= MAX_PAGES;
 
+    renderThumbnails();
     showScreen('screen-preview');
+  }
+
+  function renderThumbnails() {
+    const strip = document.getElementById('thumb-strip');
+    strip.innerHTML = '';
+    state.pages.forEach((page, i) => {
+      const thumb = document.createElement('div');
+      thumb.className = 'thumb' + (i === state.currentPageIndex ? ' active' : '');
+      thumb.onclick = () => { state.currentPageIndex = i; showPreview(); };
+
+      const img = document.createElement('img');
+      img.src = page.dataUrl;
+      img.alt = `Pagina ${i + 1}`;
+      thumb.appendChild(img);
+
+      const del = document.createElement('button');
+      del.className = 'thumb-del';
+      del.textContent = '✕';
+      del.onclick = (e) => { e.stopPropagation(); deletePage(i); };
+      thumb.appendChild(del);
+
+      strip.appendChild(thumb);
+    });
+  }
+
+  function deletePage(index) {
+    state.pages.splice(index, 1);
+    if (state.pages.length === 0) { discardScan(); return; }
+    if (state.currentPageIndex >= state.pages.length) state.currentPageIndex = state.pages.length - 1;
+    showPreview();
   }
 
   // "+ Pagina": terug naar de camera voor de volgende pagina
