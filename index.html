@@ -379,7 +379,7 @@
       inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
     }
 
     .preview-overlay {
@@ -971,12 +971,35 @@
     startCamera();
   }
 
+  // Marges van het bijsnijkader (moeten gelijk zijn aan .crop-frame in de CSS)
+  const CROP_MARGIN_X = 0.05;  // 5% links en rechts
+  const CROP_MARGIN_Y = 0.12;  // 12% boven en onder
+
   function takePhoto() {
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
+    if (!video.videoWidth) { toast('Camera is nog niet klaar'); return; }
+
+    // De video wordt getoond met object-fit: cover — bepaal eerst welk deel
+    // van het videobeeld zichtbaar is, en snijd daarbinnen het kader uit.
+    const scale = Math.max(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight);
+    const visW = video.clientWidth / scale;
+    const visH = video.clientHeight / scale;
+    const offX = (video.videoWidth - visW) / 2;
+    const offY = (video.videoHeight - visH) / 2;
+
+    const srcX = offX + visW * CROP_MARGIN_X;
+    const srcY = offY + visH * CROP_MARGIN_Y;
+    const srcW = visW * (1 - CROP_MARGIN_X * 2);
+    const srcH = visH * (1 - CROP_MARGIN_Y * 2);
+
+    canvas.width = Math.round(srcW);
+    canvas.height = Math.round(srcH);
+    canvas.getContext('2d').drawImage(
+      video,
+      srcX, srcY, srcW, srcH,
+      0, 0, canvas.width, canvas.height
+    );
 
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
